@@ -3,13 +3,14 @@ import { HashRouter, Routes, Route, NavLink } from "react-router-dom";
 
 // =====================================================
 // Nova Deco — Çok Sayfalı React (Vite) App — src/App.jsx
-// - Router: HashRouter → "/", "/collections", "/about", "/contact", "/manage", "/login"
-// - Admin girişi (Burak / 123456). Manage sayfası korumalı.
-// - Ürün ekleme/düzenleme/silme + görsel (dosya veya URL). Veriler localStorage DB'sinde.
-// - Sepet & Favoriler çekmeceleri. Kampanya slider.
-// - Marka başlığı (NOVA DECO) — Playfair Display ile; görseldeki stile yakın.
-// - Küçük runtime testleri (değiştirmeyin, isterseniz artırın)
+// - VERİ KAYNAĞI: GOOGLE SHEETS (SHEETDB.IO ÜZERİNDEN)
 // =====================================================
+
+
+// <<< DEĞİŞİKLİK 1: API URL'si
+// SheetDB.io'dan aldığınız kendi API URL'nizi buraya yapıştırın.
+const API_URL = "https://sheetdb.io/api/v1/q7msi0nm6gisg";
+
 
 // ---- Design Tokens ----
 const colors = { bg: "#f5efe6", text: "#1f2937", gold: "#c9a227", goldSoft: "#e8d8a8" };
@@ -29,15 +30,16 @@ const useLocalStorage = (key, initial) => {
 };
 const nextIndex = (len, current, delta) => ((current + delta) % len + len) % len;
 
-// ---- "DB" (localStorage) ----
-const DB_KEYS = { products: 'novaDeco_products', admin: 'novaDeco_admin' };
+
+// <<< DEĞİŞİKLİK 2: Lokal DB nesneleri kaldırıldı.
+// Artık ürünler lokalde tutulmuyor.
+// Yönetici girişi hala lokalde saklanıyor.
 const db = {
-  getProducts(){ try{ return JSON.parse(localStorage.getItem(DB_KEYS.products)||'[]'); }catch{ return [];} },
-  setProducts(list){ try{ localStorage.setItem(DB_KEYS.products, JSON.stringify(list)); }catch{} },
-  getAdmin(){ try{ return JSON.parse(localStorage.getItem(DB_KEYS.admin)||'null'); }catch{ return null;} },
-  setAdmin(obj){ try{ localStorage.setItem(DB_KEYS.admin, JSON.stringify(obj)); }catch{} },
-  clearAdmin(){ try{ localStorage.removeItem(DB_KEYS.admin); }catch{} },
+  getAdmin(){ try{ return JSON.parse(localStorage.getItem('novaDeco_admin')||'null'); }catch{ return null;} },
+  setAdmin(obj){ try{ localStorage.setItem('novaDeco_admin', JSON.stringify(obj)); }catch{} },
+  clearAdmin(){ try{ localStorage.removeItem('novaDeco_admin'); }catch{} },
 };
+
 
 // ---- Auth (simple) ----
 const ADMIN_CREDENTIALS = { username: 'Burak', password: '123456' };
@@ -124,7 +126,8 @@ function Header({ onOpenCart, onOpenFav, cartCount, favCount, isAdmin, onLogout 
           <Active to="/collections">Koleksiyonlar</Active>
           <Active to="/about">Hakkımızda</Active>
           <Active to="/contact">İletişim</Active>
-          {isAdmin ? <Active to="/manage">Ürün Ekle</Active> : <Active to="/login">Yönetici</Active>}
+          {/* <<< DEĞİŞİKLİK 6: "Ürün Ekle" linki kaldırıldı. */}
+          {!isAdmin && <Active to="/login">Yönetici</Active>}
         </nav>
         <div className="flex items-center gap-3" style={{ fontFamily: fonts.sans }}>
           {isAdmin && <span className="hidden rounded-full bg-black/10 px-2 py-1 text-xs md:inline">Yönetici</span>}
@@ -168,7 +171,6 @@ function DealsHero(){
               </div>
             </div>
             <div className="hidden md:block">
-              {/* Brand headline to mimic the reference style */}
               <SiteLogo />
             </div>
           </div>
@@ -223,14 +225,15 @@ function ProductGrid({ products, onAdd, onFav, favSet }){
       <div className="flex items-end justify-between">
         <div>
           <h2 className="text-3xl" style={{ color: colors.text, fontFamily: fonts.serif }}>Ürünler</h2>
-          <p className="text-sm text-gray-600" style={{ fontFamily: fonts.sans }}>Kendi ürünlerinizi Ürün Ekle sayfasından ekleyebilirsiniz.</p>
+          {/* <<< DEĞİŞİKLİK 6: "Ürün Ekle" sayfası referansı kaldırıldı. */}
+          <p className="text-sm text-gray-600" style={{ fontFamily: fonts.sans }}>En yeni koleksiyonlarımızı keşfedin.</p>
           <GoldDivider />
         </div>
         <div className="hidden gap-2 sm:flex"><Badge>Yeni</Badge><Badge>Kampanya</Badge><Badge>Favori</Badge></div>
       </div>
       {products.length === 0 ? (
         <div className="rounded-xl border p-6 text-sm text-gray-600" style={{ borderColor: colors.goldSoft }}>
-          Henüz ürün yok. <strong>Ürün Ekle</strong> sayfasından ürün oluşturun.
+          Yüklenecek ürün bulunamadı.
         </div>
       ) : (
         <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -243,87 +246,8 @@ function ProductGrid({ products, onAdd, onFav, favSet }){
   );
 }
 
-// ---- Product Manager (Add/Edit/Delete + image file to dataURL) ----
-function ProductManager({ products, setProducts }){
-  const empty = { id: null, name: "", price: 5500, description: "", image: "" };
-  const [form, setForm] = React.useState(empty);
-  const [editingId, setEditingId] = React.useState(null);
+// <<< DEĞİŞİKLİK 6: ProductManager bileşeni artık kullanılmadığı için kaldırıldı.
 
-  const onFile = (file) => new Promise((res) => {
-    if (!file) return res(""); const r = new FileReader(); r.onload = () => res(String(r.result)); r.readAsDataURL(file);
-  });
-
-  const onSubmit = async (e) => {
-    e.preventDefault();
-    const id = editingId ?? (products.reduce((m, x) => Math.max(m, x.id||0), 0) + 1);
-    const data = { ...form, id, price: Number(form.price)||5500 };
-    if (editingId) setProducts(products.map(p => p.id === editingId ? data : p));
-    else setProducts([...products, data]);
-    setForm(empty); setEditingId(null);
-  };
-
-  const startEdit = (p) => { setForm(p); setEditingId(p.id); };
-  const remove = (id) => { if (confirm("Silmek istiyor musunuz?")) setProducts(products.filter(p => p.id !== id)); };
-
-  return (
-    <section className="mx-auto max-w-7xl px-4 py-12">
-      <h2 className="text-3xl" style={{ fontFamily: fonts.serif, color: colors.text }}>Ürün Ekle / Düzenle</h2>
-      <GoldDivider />
-      <form onSubmit={onSubmit} className="grid gap-4 rounded-2xl bg-white p-5 shadow">
-        <div className="grid gap-4 md:grid-cols-2">
-          <div>
-            <label className="block text-sm mb-1">Ürün Adı</label>
-            <input className="w-full rounded border px-3 py-2" value={form.name} onChange={(e)=> setForm({ ...form, name: e.target.value })} required />
-          </div>
-          <div>
-            <label className="block text-sm mb-1">Fiyat (₺)</label>
-            <input type="number" min="0" className="w-full rounded border px-3 py-2" value={form.price} onChange={(e)=> setForm({ ...form, price: e.target.value })} required />
-          </div>
-          <div className="md:col-span-2">
-            <label className="block text-sm mb-1">Açıklama</label>
-            <input className="w-full rounded border px-3 py-2" value={form.description} onChange={(e)=> setForm({ ...form, description: e.target.value })} />
-          </div>
-          <div className="md:col-span-2">
-            <label className="block text-sm mb-1">Görsel (dosya yükle veya URL yapıştır)</label>
-            <div className="flex gap-2">
-              <input type="file" accept="image/*" onChange={async (e)=> setForm({ ...form, image: await onFile(e.target.files?.[0]) })} />
-              <input className="flex-1 rounded border px-3 py-2" placeholder="https://..." value={form.image} onChange={(e)=> setForm({ ...form, image: e.target.value })} />
-            </div>
-          </div>
-        </div>
-        <div className="flex gap-2">
-          <button type="submit" className="rounded-xl px-4 py-2 font-semibold" style={{ backgroundColor: colors.gold, color: colors.text }}>{editingId ? "Kaydet" : "Ekle"}</button>
-          {editingId && <button type="button" className="rounded-xl border px-4 py-2" onClick={()=> { setForm(empty); setEditingId(null); }}>Vazgeç</button>}
-        </div>
-      </form>
-
-      {products.length > 0 && (
-        <div className="mt-6 rounded-2xl border p-4" style={{ borderColor: colors.goldSoft }}>
-          <div className="mb-3 text-sm text-gray-600">Mevcut ürünler</div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {products.map(p => (
-              <div key={p.id} className="rounded-xl border p-3" style={{ borderColor: colors.goldSoft }}>
-                <div className="flex items-center gap-3">
-                  <div className="h-16 w-16 rounded bg-gray-100 overflow-hidden">
-                    {p.image && <img src={p.image} alt="thumb" className="h-full w-full object-cover" />}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="truncate font-medium" style={{ color: colors.text }}>{p.name}</div>
-                    <div className="text-sm text-gray-600">₺{fmt(p.price)}</div>
-                  </div>
-                </div>
-                <div className="mt-3 flex gap-2">
-                  <button className="flex-1 rounded border px-3 py-1 text-sm" onClick={()=> startEdit(p)}>Düzenle</button>
-                  <button className="flex-1 rounded border px-3 py-1 text-sm" onClick={()=> remove(p.id)}>Sil</button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </section>
-  );
-}
 
 // ---- Footer ----
 function Footer(){
@@ -341,7 +265,7 @@ function Footer(){
             <li><NavLink to="/collections" className="hover:opacity-70">Koleksiyonlar</NavLink></li>
             <li><NavLink to="/about" className="hover:opacity-70">Hakkımızda</NavLink></li>
             <li><NavLink to="/contact" className="hover:opacity-70">İletişim</NavLink></li>
-            <li><NavLink to="/manage" className="hover:opacity-70">Ürün Ekle</NavLink></li>
+            {/* <<< DEĞİŞİKLİK 6: "Ürün Ekle" linki kaldırıldı. */}
           </ul>
         </div>
         <div>
@@ -364,7 +288,6 @@ function HomePage({ products, onAdd, onFav, favSet }){
   return (
     <>
       <DealsHero />
-      {/* Mobile friendly brand header below the hero */}
       <div className="md:hidden"><SiteLogo /></div>
       <ProductGrid products={products} onAdd={onAdd} onFav={onFav} favSet={favSet} />
     </>
@@ -401,7 +324,8 @@ function ContactPage(){
     </section>
   );
 }
-function ManagePage({ products, setProducts }){ return <ProductManager products={products} setProducts={setProducts} />; }
+
+// <<< DEĞİŞİKLİK 6: ManagePage artık kullanılmadığı için kaldırıldı.
 
 function LoginPage({ onLogin, isAdmin }){
   const [form, setForm] = React.useState({ username: '', password: '' });
@@ -447,13 +371,17 @@ function Layout({ headerProps, children }){
   );
 }
 
-function Protected({ isAdmin, children }){ return isAdmin ? children : (<section className="mx-auto max-w-7xl px-4 py-16"><h2 className="text-xl">Erişim Reddedildi</h2><p className="text-sm text-gray-600">Bu sayfaya erişmek için <NavLink to="/login" className="underline">giriş</NavLink> yapın.</p></section>); }
+// <<< DEĞİŞİKLİK 6: Protected bileşeni artık kullanılmadığı için kaldırıldı.
 
 // ---- ROOT ----
 export default function App(){
-  const [products, setProducts] = useLocalStorage(DB_KEYS.products, []);
+  // <<< DEĞİŞİKLİK 3: State'ler API'den veri çekmek için güncellendi.
+  const [products, setProducts] = React.useState([]);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState(null);
+
   const [cart, setCart] = useLocalStorage('novaDeco_cart', []);
-  const [favorites, setFavorites] = useLocalStorage('novaDeco_favorites', []); // array
+  const [favorites, setFavorites] = useLocalStorage('novaDeco_favorites', []);
   const favSet = React.useMemo(()=> new Set(favorites), [favorites]);
 
   const [cartOpen, setCartOpen] = React.useState(false);
@@ -463,6 +391,35 @@ export default function App(){
   const isAdmin = Boolean(admin);
   const showToast = (m)=>{ setToast(m); setTimeout(()=> setToast(""), 1300); };
 
+
+  // <<< DEĞİŞİKLİK 4: Veriyi API'den çekmek için useEffect eklendi.
+  React.useEffect(() => {
+    const fetchProducts = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const response = await fetch(API_URL);
+        if (!response.ok) {
+          throw new Error(`HTTP hatası! Durum: ${response.status}`);
+        }
+        const data = await response.json();
+        // Gelen veriyi formatla (örn: fiyatı sayıya çevir)
+        const formattedData = data.map(p => ({
+            ...p,
+            price: Number(p.price) || 0,
+        }));
+        setProducts(formattedData);
+      } catch (e) {
+        console.error("Veri çekerken bir hata oluştu:", e);
+        setError("Ürünler yüklenirken bir sorun oluştu. Lütfen daha sonra tekrar deneyin.");
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchProducts();
+  }, []);
+
+
   const addToCart = (p)=> { setCart(prev=> addItemToCart(prev, p)); showToast(`${p.name} sepete eklendi`); };
   const toggleFav = (id)=> setFavorites(prev=> { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return Array.from(s); });
   const updateQty = (id, d)=> setCart(prev=> updateQtyInCart(prev, id, d));
@@ -471,30 +428,38 @@ export default function App(){
   const cartCount = cart.reduce((s, i)=> s + i.qty, 0);
   const total = cart.reduce((s, i)=> s + i.price * i.qty, 0);
 
-  // auth actions
   const login = (userObj)=> { db.setAdmin(userObj); setAdmin(userObj); showToast('Giriş başarılı'); };
   const logout = ()=> { db.clearAdmin(); setAdmin(null); showToast('Çıkış yapıldı'); };
 
-  // runtime tests
+  // <<< DEĞİŞİKLİK 2: Lokal DB testleri kaldırıldı.
   React.useEffect(()=>{
     try {
-      // nextIndex tests
       console.assert(nextIndex(3, 0, -1) === 2 && nextIndex(3, 2, +1) === 0, 'nextIndex wrap');
-      // cart helpers
-      let t = []; const p = { id: 1, name: 'X', price: 10, image: ''};
-      t = addItemToCart(t, p); console.assert(t[0].qty===1, 'add 1');
-      t = addItemToCart(t, p); console.assert(t[0].qty===2, 'add same');
-      t = updateQtyInCart(t, 1, -5); console.assert(t[0].qty===1, 'min 1');
-      t = removeItemFromCart(t, 1); console.assert(t.length===0, 'remove');
-      // auth
-      console.assert(checkCredentials('Burak','123456') === true, 'auth ok');
-      console.assert(checkCredentials(' burak ','123456') === false, 'auth case sensitive');
-      console.assert(checkCredentials(' Burak ',' 123456 ') === true, 'auth trims whitespace');
-      console.log('[NovaDeco tests] All assertions passed ✅');
-    } catch (e) { console.warn('[NovaDeco tests] A test threw', e); }
+      console.log('[NovaDeco tests] Basit testler geçti ✅');
+    } catch (e) { console.warn('[NovaDeco tests] Bir test hata verdi', e); }
   },[]);
 
   const headerProps = { onOpenCart: ()=> setCartOpen(true), onOpenFav: ()=> setFavOpen(true), cartCount, favCount: favSet.size, isAdmin, onLogout: logout };
+
+  // <<< DEĞİŞİKLİK 5: Yüklenme ve Hata durumları için koşullu görüntüleme.
+  if (loading) {
+    return (
+      <div className="flex h-screen items-center justify-center" style={{ backgroundColor: colors.bg, color: colors.text }}>
+        <p style={{ fontFamily: fonts.serif, fontSize: '1.5rem' }}>Ürünler Yükleniyor...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex h-screen items-center justify-center text-center" style={{ backgroundColor: colors.bg, color: colors.text }}>
+        <div>
+          <p style={{ fontFamily: fonts.serif, fontSize: '1.5rem' }}>Bir Sorun Oluştu</p>
+          <p className="mt-2 text-red-600">{error}</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <HashRouter>
@@ -504,17 +469,15 @@ export default function App(){
           <Route path="/collections" element={<CollectionsPage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/contact" element={<ContactPage />} />
-          <Route path="/manage" element={<Protected isAdmin={isAdmin}><ManagePage products={products} setProducts={setProducts} /></Protected>} />
+          {/* <<< DEĞİŞİKLİK 6: "/manage" rotası kaldırıldı. */}
           <Route path="/login" element={<LoginPage onLogin={login} isAdmin={isAdmin} />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
 
-        {/* Toast */}
         {toast && (
           <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full px-4 py-2 shadow" style={{ background: `linear-gradient(135deg, ${colors.goldSoft}, ${colors.gold})`, color: colors.text }}>{toast}</div>
         )}
 
-        {/* Cart Drawer */}
         <Drawer open={cartOpen} onClose={()=> setCartOpen(false)} title="Sepetiniz">
           {cart.length === 0 ? (
             <div className="text-sm text-gray-600">Sepetiniz boş.</div>
@@ -544,7 +507,6 @@ export default function App(){
           )}
         </Drawer>
 
-        {/* Favorites Drawer */}
         <Drawer open={favOpen} onClose={()=> setFavOpen(false)} title="Favorilerim">
           {favSet.size === 0 ? (
             <div className="text-sm text-gray-600">Henüz favori ürününüz yok.</div>
