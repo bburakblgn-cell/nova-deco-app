@@ -4,13 +4,10 @@ import { HashRouter, Routes, Route, NavLink } from "react-router-dom";
 // =====================================================
 // Nova Deco — Çok Sayfalı React (Vite) App — src/App.jsx
 // - VERİ KAYNAĞI: GOOGLE SHEETS (SHEETDB.IO ÜZERİNDEN)
+// - ÖZELLİK: Ürün kartında resim slider'ı eklendi.
 // =====================================================
 
-
-// <<< DEĞİŞİKLİK 1: API URL'si
-// SheetDB.io'dan aldığınız kendi API URL'nizi buraya yapıştırın.
-const API_URL = "https://sheetdb.io/api/v1/q7msi0nm6gisg";
-
+const API_URL = "https://sheetdb.io/api/v1/q7msi0nm6gisg"; // KENDİ API URL'NİZİ BURAYA YAPIŞTIRIN
 
 // ---- Design Tokens ----
 const colors = { bg: "#f5efe6", text: "#1f2937", gold: "#c9a227", goldSoft: "#e8d8a8" };
@@ -30,16 +27,11 @@ const useLocalStorage = (key, initial) => {
 };
 const nextIndex = (len, current, delta) => ((current + delta) % len + len) % len;
 
-
-// <<< DEĞİŞİKLİK 2: Lokal DB nesneleri kaldırıldı.
-// Artık ürünler lokalde tutulmuyor.
-// Yönetici girişi hala lokalde saklanıyor.
 const db = {
   getAdmin(){ try{ return JSON.parse(localStorage.getItem('novaDeco_admin')||'null'); }catch{ return null;} },
   setAdmin(obj){ try{ localStorage.setItem('novaDeco_admin', JSON.stringify(obj)); }catch{} },
   clearAdmin(){ try{ localStorage.removeItem('novaDeco_admin'); }catch{} },
 };
-
 
 // ---- Auth (simple) ----
 const ADMIN_CREDENTIALS = { username: 'Burak', password: '123456' };
@@ -53,7 +45,9 @@ function checkCredentials(u, p){
 function addItemToCart(cart, p) {
   const i = cart.findIndex((x) => x.id === p.id);
   if (i > -1) { const next = [...cart]; next[i] = { ...next[i], qty: next[i].qty + 1 }; return next; }
-  return [...cart, { id: p.id, name: p.name, price: p.price, img: p.image, currency: "₺", qty: 1 }];
+  // <<< YENİ DEĞİŞİKLİK: Sepete eklerken ilk resmi (varsa) kullan
+  const imageUrl = p.images && p.images.length > 0 ? p.images[0] : '';
+  return [...cart, { id: p.id, name: p.name, price: p.price, img: imageUrl, currency: "₺", qty: 1 }];
 }
 function updateQtyInCart(cart, id, delta) { return cart.map((x) => x.id === id ? { ...x, qty: Math.max(1, x.qty + delta) } : x); }
 function removeItemFromCart(cart, id) { return cart.filter((x) => x.id !== id); }
@@ -75,15 +69,7 @@ function Fonts(){
 function SiteLogo(){
   return (
     <div className="text-center my-10">
-      <h1
-        style={{
-          fontFamily: fonts.serif,
-          fontSize: '3.25rem',
-          fontWeight: 700,
-          letterSpacing: '0.02em',
-          color: '#111'
-        }}
-      >
+      <h1 style={{ fontFamily: fonts.serif, fontSize: '3.25rem', fontWeight: 700, letterSpacing: '0.02em', color: '#111' }}>
         NOVA DECO
       </h1>
       <p style={{ fontFamily: fonts.sans, fontSize: '1rem', letterSpacing: '0.15em', color: '#444', marginTop: 6 }}>EVİNİZE DEĞER KATIN</p>
@@ -126,7 +112,6 @@ function Header({ onOpenCart, onOpenFav, cartCount, favCount, isAdmin, onLogout 
           <Active to="/collections">Koleksiyonlar</Active>
           <Active to="/about">Hakkımızda</Active>
           <Active to="/contact">İletişim</Active>
-          {/* <<< DEĞİŞİKLİK 6: "Ürün Ekle" linki kaldırıldı. */}
           {!isAdmin && <Active to="/login">Yönetici</Active>}
         </nav>
         <div className="flex items-center gap-3" style={{ fontFamily: fonts.sans }}>
@@ -170,9 +155,7 @@ function DealsHero(){
                 <button onClick={()=> go(+1)} className="rounded-full bg-white/90 px-3 py-1 text-sm hover:bg-white">▶</button>
               </div>
             </div>
-            <div className="hidden md:block">
-              <SiteLogo />
-            </div>
+            <div className="hidden md:block"> <SiteLogo /> </div>
           </div>
         </div>
       </div>
@@ -193,14 +176,48 @@ function DealsHero(){
 }
 
 // ---- Product Card & Grid ----
-function ProductCard({ p, onAdd, onFav, isFav }){
+// <<< YENİ DEĞİŞİKLİK: ProductCard bileşeni slider mantığıyla güncellendi.
+function ProductCard({ p, onAdd, onFav, isFav }) {
+  const [currentImageIndex, setCurrentImageIndex] = React.useState(0);
+  const images = p.images || [];
+  const hasMultipleImages = images.length > 1;
+
+  const goToNext = (e) => {
+    e.stopPropagation();
+    setCurrentImageIndex((prevIndex) => (prevIndex + 1) % images.length);
+  };
+
+  const goToPrevious = (e) => {
+    e.stopPropagation();
+    setCurrentImageIndex((prevIndex) => (prevIndex - 1 + images.length) % images.length);
+  };
+
   return (
-    <div className="overflow-hidden rounded-2xl border shadow-sm" style={{ borderColor: colors.goldSoft }}>
-      {p.image ? (
-        <img src={p.image} alt={p.name} className="h-56 w-full object-cover" />
-      ) : (
-        <div className="h-56 w-full bg-gray-100 grid place-items-center text-gray-500">Görsel yok</div>
+    <div className="overflow-hidden rounded-2xl border shadow-sm group relative" style={{ borderColor: colors.goldSoft }}>
+      <div className="h-56 w-full">
+        {images.length > 0 ? (
+          <img src={images[currentImageIndex]} alt={`${p.name} ${currentImageIndex + 1}`} className="h-full w-full object-cover transition-opacity duration-300" />
+        ) : (
+          <div className="h-full w-full bg-gray-100 grid place-items-center text-gray-500">Görsel yok</div>
+        )}
+      </div>
+
+      {hasMultipleImages && (
+        <>
+          <button onClick={goToPrevious} className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-black/40 p-1 text-white opacity-0 group-hover:opacity-100 transition-opacity">
+            ◀
+          </button>
+          <button onClick={goToNext} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black/40 p-1 text-white opacity-0 group-hover:opacity-100 transition-opacity">
+            ▶
+          </button>
+          <div className="absolute bottom-28 left-1/2 -translate-x-1/2 flex gap-2">
+            {images.map((_, index) => (
+              <div key={index} className={`h-2 w-2 rounded-full transition-colors ${currentImageIndex === index ? 'bg-white' : 'bg-white/50'}`} />
+            ))}
+          </div>
+        </>
       )}
+
       <div className="p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -219,13 +236,13 @@ function ProductCard({ p, onAdd, onFav, isFav }){
     </div>
   );
 }
+
 function ProductGrid({ products, onAdd, onFav, favSet }){
   return (
     <section className="mx-auto max-w-7xl px-4 py-12" id="gallery">
       <div className="flex items-end justify-between">
         <div>
           <h2 className="text-3xl" style={{ color: colors.text, fontFamily: fonts.serif }}>Ürünler</h2>
-          {/* <<< DEĞİŞİKLİK 6: "Ürün Ekle" sayfası referansı kaldırıldı. */}
           <p className="text-sm text-gray-600" style={{ fontFamily: fonts.sans }}>En yeni koleksiyonlarımızı keşfedin.</p>
           <GoldDivider />
         </div>
@@ -246,9 +263,6 @@ function ProductGrid({ products, onAdd, onFav, favSet }){
   );
 }
 
-// <<< DEĞİŞİKLİK 6: ProductManager bileşeni artık kullanılmadığı için kaldırıldı.
-
-
 // ---- Footer ----
 function Footer(){
   return (
@@ -265,7 +279,6 @@ function Footer(){
             <li><NavLink to="/collections" className="hover:opacity-70">Koleksiyonlar</NavLink></li>
             <li><NavLink to="/about" className="hover:opacity-70">Hakkımızda</NavLink></li>
             <li><NavLink to="/contact" className="hover:opacity-70">İletişim</NavLink></li>
-            {/* <<< DEĞİŞİKLİK 6: "Ürün Ekle" linki kaldırıldı. */}
           </ul>
         </div>
         <div>
@@ -325,8 +338,6 @@ function ContactPage(){
   );
 }
 
-// <<< DEĞİŞİKLİK 6: ManagePage artık kullanılmadığı için kaldırıldı.
-
 function LoginPage({ onLogin, isAdmin }){
   const [form, setForm] = React.useState({ username: '', password: '' });
   const [error, setError] = React.useState('');
@@ -371,11 +382,8 @@ function Layout({ headerProps, children }){
   );
 }
 
-// <<< DEĞİŞİKLİK 6: Protected bileşeni artık kullanılmadığı için kaldırıldı.
-
 // ---- ROOT ----
 export default function App(){
-  // <<< DEĞİŞİKLİK 3: State'ler API'den veri çekmek için güncellendi.
   const [products, setProducts] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState(null);
@@ -391,22 +399,19 @@ export default function App(){
   const isAdmin = Boolean(admin);
   const showToast = (m)=>{ setToast(m); setTimeout(()=> setToast(""), 1300); };
 
-
-  // <<< DEĞİŞİKLİK 4: Veriyi API'den çekmek için useEffect eklendi.
+  // <<< YENİ DEĞİŞİKLİK: useEffect, 'images' alanını diziye çevirecek şekilde güncellendi.
   React.useEffect(() => {
     const fetchProducts = async () => {
       setLoading(true);
       setError(null);
       try {
         const response = await fetch(API_URL);
-        if (!response.ok) {
-          throw new Error(`HTTP hatası! Durum: ${response.status}`);
-        }
+        if (!response.ok) throw new Error(`HTTP hatası! Durum: ${response.status}`);
         const data = await response.json();
-        // Gelen veriyi formatla (örn: fiyatı sayıya çevir)
         const formattedData = data.map(p => ({
             ...p,
             price: Number(p.price) || 0,
+            images: p.images ? p.images.split(',').map(img => img.trim()) : [],
         }));
         setProducts(formattedData);
       } catch (e) {
@@ -416,9 +421,13 @@ export default function App(){
         setLoading(false);
       }
     };
-    fetchProducts();
+    if (API_URL.includes("SENIN_API_ID_N")) {
+      setError("Lütfen App.jsx dosyasındaki API_URL'yi güncelleyin.");
+      setLoading(false);
+    } else {
+      fetchProducts();
+    }
   }, []);
-
 
   const addToCart = (p)=> { setCart(prev=> addItemToCart(prev, p)); showToast(`${p.name} sepete eklendi`); };
   const toggleFav = (id)=> setFavorites(prev=> { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return Array.from(s); });
@@ -431,7 +440,6 @@ export default function App(){
   const login = (userObj)=> { db.setAdmin(userObj); setAdmin(userObj); showToast('Giriş başarılı'); };
   const logout = ()=> { db.clearAdmin(); setAdmin(null); showToast('Çıkış yapıldı'); };
 
-  // <<< DEĞİŞİKLİK 2: Lokal DB testleri kaldırıldı.
   React.useEffect(()=>{
     try {
       console.assert(nextIndex(3, 0, -1) === 2 && nextIndex(3, 2, +1) === 0, 'nextIndex wrap');
@@ -441,7 +449,6 @@ export default function App(){
 
   const headerProps = { onOpenCart: ()=> setCartOpen(true), onOpenFav: ()=> setFavOpen(true), cartCount, favCount: favSet.size, isAdmin, onLogout: logout };
 
-  // <<< DEĞİŞİKLİK 5: Yüklenme ve Hata durumları için koşullu görüntüleme.
   if (loading) {
     return (
       <div className="flex h-screen items-center justify-center" style={{ backgroundColor: colors.bg, color: colors.text }}>
@@ -469,7 +476,6 @@ export default function App(){
           <Route path="/collections" element={<CollectionsPage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/contact" element={<ContactPage />} />
-          {/* <<< DEĞİŞİKLİK 6: "/manage" rotası kaldırıldı. */}
           <Route path="/login" element={<LoginPage onLogin={login} isAdmin={isAdmin} />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
@@ -514,7 +520,7 @@ export default function App(){
             <div className="grid grid-cols-1 gap-4">
               {products.filter(p=> favSet.has(p.id)).map((p) => (
                 <div key={p.id} className="flex items-center gap-3">
-                  <div className="h-16 w-16 rounded bg-gray-100 overflow-hidden">{p.image && <img src={p.image} alt={p.name} className="h-full w-full object-cover" />}</div>
+                  <div className="h-16 w-16 rounded bg-gray-100 overflow-hidden">{p.images && p.images[0] && <img src={p.images[0]} alt={p.name} className="h-full w-full object-cover" />}</div>
                   <div className="flex-1">
                     <div className="font-medium" style={{ color: colors.text }}>{p.name}</div>
                     <div className="text-sm text-gray-600">₺{fmt(p.price)}</div>
